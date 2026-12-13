@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jonas : Opération Élysée</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#18232b;color:#e5efc2;font-family:monospace;display:flex;justify-content:center;align-items:center;padding:16px}
+main{width:min(720px,100%);background:#101b24;border:4px solid #718b79;padding:12px;box-shadow:0 12px 40px #0008}
+h1{text-align:center;font-size:clamp(20px,5vw,30px);margin:4px 0 12px;color:#e8e9a1}
+.hud{display:flex;justify-content:space-between;gap:8px;padding:5px 2px 10px;font-size:13px}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated;background:#a6cba0;border:3px solid #526c5d;touch-action:none}
+.bar{height:6px;background:#35463b;margin:9px 0 12px}.bar>div{height:100%;width:0;background:#d4df8a}
+.controls{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.group{display:flex;gap:8px}
+button{font: bold 18px monospace;padding:12px 16px;min-width:54px;min-height:48px;border:2px solid #84945a;border-radius:4px;background:#d4df8a;color:#243426;cursor:pointer;touch-action:none}
+button:active{filter:brightness(.85);transform:translateY(1px)}
+.small{font-size:12px;color:#b8c7ae;text-align:center;margin:10px 0 0}
+#message{text-align:center;min-height:18px;font-size:12px;color:#e5cf75;margin:10px 0}
+.wrap{position:relative}
+.overlay{position:absolute;inset:3px;background:#101b24ee;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px}
+.overlay h2{font-size:clamp(20px,5vw,27px);color:#e8e9a1;margin:8px}
+.overlay p{font-size:12px;line-height:1.7;max-width:440px}
+.overlay button{margin-top:10px}
+@media(max-width:420px){body{padding:6px}main{padding:8px}.hud{font-size:11px}.controls button{padding:10px;min-width:48px}}
+</style>
+</head>
+<body>
+<main>
+<h1>✊ JONAS : OPÉRATION ÉLYSÉE</h1>
+<div class="hud"><span>JONAS.EXE</span><span id="lives">♥ ♥ ♥</span><span id="score">SCORE 0000</span></div>
+<div class="wrap">
+<canvas id="game" width="320" height="192" aria-label="Jeu de plateforme Jonas"></canvas>
+<div class="overlay" id="intro">
+<div style="font-size:34px">✊</div><h2>OPÉRATION ÉLYSÉE</h2>
+<p>PARIS, 2026.<br><br>Le système vacille. Jonas, anarchiste convaincu, a une mission : rejoindre l'Élysée et y déposer son manifeste.<br><br>Mais des défenseurs de la République lui barrent la route ! Évite-les ou assomme-les avec ton poing. La révolution n'attend pas.</p>
+<p><b>FLÈCHES</b> : se déplacer · <b>ESPACE</b> : sauter · <b>Z</b> : assommer</p>
+<button id="start">COMMENCER LA RÉVOLUTION ▶</button>
+</div>
+<div class="overlay" id="end" style="display:none"><h2 id="endTitle"></h2><p id="endText"></p><button id="restart">REJOUER ↻</button></div>
+</div>
+<div class="small" style="display:flex;justify-content:space-between"><span>OBJECTIF : ATTEINDRE L'ÉLYSÉE</span><span id="progress">0%</span></div>
+<div class="bar"><div id="bar"></div></div>
+<div class="controls">
+<div class="group"><button id="left">◀</button><button id="right">▶</button></div>
+<div class="group"><button id="jump">▲</button><button id="hit">✊</button></div>
+</div>
+<div class="small">▲ SAUTER · ✊ ASSOMMER · ◀ ▶ BOUGER</div>
+<div id="message">Astuce : saute par-dessus les obstacles et frappe les adversaires à proximité.</div>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),canvas=$('game'),ctx=canvas.getContext('2d');
+const W=320,H=192,ground=158,world=2200;
+let state='intro',keys={},frame=0,camera=0,score=0,lives=3,hit=0,invul=0,player,enemies,obstacles,particles;
+const rect=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)};
+function reset(){player={x:22,y:130,vx:0,vy:0,w:12,h:22,face:1,on:false};
+enemies=[180,330,490,665,840,1030,1190,1380,1570,1770,1970].map((x,i)=>({x,y:134,w:13,h:24,alive:true,stun:0}));
+obstacles=[250,430,590,760,970,1110,1300,1490,1680,1900].map((x,i)=>({x,y:ground-9,w:i%3===0?18:13,h:9}));
+particles=[];camera=0;score=0;lives=3;hit=0;invul=0;frame=0;updateHUD();draw();}
+function updateHUD(){ $('lives').textContent='♥ '.repeat(lives).trim()||'—';$('score').textContent='SCORE '+String(score).padStart(4,'0');let p=Math.min(100,Math.floor(player.x/(world-40)*100));$('progress').textContent=p+'%';$('bar').style.width=p+'%';}
+function person(x,y,kind,flip=1,stun=false){ctx.save();ctx.translate(Math.round(x)+6,Math.round(y));ctx.scale(flip,1);
+if(kind==='jonas'){rect(-5,5,10,10,'#343c42');rect(-5,15,4,7,'#242b32');rect(2,15,4,7,'#242b32');rect(-5,4,10,3,'#c7a36c');rect(-4,-2,8,7,'#d7a47b');rect(-5,-4,10,3,'#443a2d');rect(-3,0,2,2,'#19242a');rect(2,0,2,2,'#19242a');rect(-6,7,3,7,'#343c42');rect(4,7,3,7,'#343c42');}
+else{rect(-5,8,10,12,stun?'#9c8b55':'#435b8a');rect(-5,20,4,4,'#282d38');rect(2,20,4,4,'#282d38');rect(-5,0,10,8,'#d2a27d');rect(-6,-2,12,4,'#343a48');rect(-2,2,2,2,'#182333');rect(2,2,2,2,'#182333');rect(-7,9,3,9,'#435b8a');rect(4,9,3,9,'#435b8a');if(stun){rect(-10,-8,3,3,'#e3ce72');rect(5,-11,3,3,'#e3ce72');}}
+ctx.restore();}
+function scenery(){rect(0,0,W,H,'#a9c9a0');for(let i=0;i<8;i++){let x=i*58-camera*.22%58;rect(x,26,2,2,'#edf0bd');rect(x+15,46,3,2,'#edf0bd');}
+rect(0,ground,W,H-ground,'#7c9a66');rect(0,ground,W,3,'#536c4c');for(let x=0;x<W;x+=16){rect(x,ground+12,7,2,'#668252');rect(x+6,ground+22,4,2,'#668252');}
+for(let wx=80;wx<world;wx+=240){let x=wx-camera*.65;if(x<-70||x>W+20)continue;rect(x,86,42,72,'#b3a78a');rect(x+5,73,32,14,'#697d6a');rect(x+11,60,20,13,'#c5b88e');rect(x+17,51,8,9,'#697d6a');rect(x+10,110,8,14,'#657c80');rect(x+25,110,8,14,'#657c80');}
+let ex=world-130-camera;rect(ex,76,112,82,'#e1d5b2');rect(ex+5,66,102,12,'#b2a27c');rect(ex+20,91,78,67,'#d3c7a8');rect(ex+37,112,23,46,'#695947');rect(ex+15,98,8,8,'#839078');rect(ex+70,98,8,8,'#839078');ctx.fillStyle='#b8d3a5';ctx.font='7px monospace';ctx.fillText('ÉLYSÉE',ex+27,87);}
+function draw(){ctx.clearRect(0,0,W,H);scenery();for(const o of obstacles){let x=o.x-camera;if(x>-20&&x<W){rect(x,o.y,o.w,o.h,'#a45e37');rect(x+2,o.y+2,o.w-4,2,'#e3a65b');}}
+for(const e of enemies)if(e.alive){let x=e.x-camera;if(x>-20&&x<W+20)person(x,e.y,'enemy',1,e.stun>0);}
+if(!(invul>0&&frame%6<3))person(player.x-camera,player.y,'jonas');
+for(const p of particles)rect(p.x-camera,p.y,3,3,p.c);
+if(player.x>world-145){rect(100,8,120,13,'#354b3c');ctx.fillStyle='#f0e9bc';ctx.font='8px monospace';ctx.fillText('OBJECTIF EN VUE !',109,17);}}
+function finish(win){state='end';$('end').style.display='flex';$('endTitle').textContent=win?'MISSION ACCOMPLIE !':'JONAS EST À TERRE';$('endText').textContent=win?'Jonas a atteint l’Élysée ! Le manifeste est déposé. Score final : '+score+'. Vive la liberté !':'Les défenseurs ont eu raison de Jonas cette fois. Score : '+score+'. La révolution attendra…';}
+function attack(){if(state!=='playing'||hit>0)return;hit=17;let e=enemies.find(e=>e.alive&&e.stun===0&&Math.abs((e.x+6)-(player.x+6+player.face*13))<25&&Math.abs(e.y-player.y)<25);if(e){e.stun=120;e.alive=false;score+=100;particles.push({x:e.x,y:e.y,c:'#e5cf75'});$('message').textContent='POW ! Un républicain assommé ! +100 points';}}
+function update(){if(state!=='playing')return;frame++;let dir=(keys.right?1:0)-(keys.left?1:0);player.vx=dir*1.65;if(dir)player.face=dir;player.x=Math.max(0,Math.min(world-25,player.x+player.vx));if(keys.jump&&player.on){player.vy=-6.1;player.on=false;}player.vy=Math.min(7,player.vy+.28);player.y+=player.vy;player.on=false;if(player.y+player.h>=ground){player.y=ground-player.h;player.vy=0;player.on=true;}
+for(const o of obstacles){if(player.x+player.w>o.x&&player.x<o.x+o.w&&player.y+player.h>o.y&&player.y<o.y+o.h){if(player.vy>=0&&player.y+player.h-o.y<10){player.y=o.y-player.h;player.vy=0;player.on=true;}else if(invul===0){lives--;invul=85;player.x=Math.max(0,player.x-25);player.vy=-2;updateHUD();if(!lives){finish(false);return;}}}}
+for(const e of enemies){if(!e.alive)continue;if(e.stun>0){e.stun--;continue;}if(Math.abs(player.x-e.x)<13&&Math.abs(player.y-e.y)<19&&invul===0){lives--;invul=90;player.vy=-3;player.x=Math.max(0,player.x-18);updateHUD();if(!lives){finish(false);return;}}}
+if(invul>0)invul--;if(hit>0)hit--;camera=Math.max(0,Math.min(world-W,player.x-105));if(player.x>=world-155){score+=Math.max(0,lives)*200;updateHUD();finish(true);return;}for(let i=particles.length-1;i>=0;i--){particles[i].y-=1;particles[i].x+=.4;if(frame%20===0)particles.splice(i,1);}updateHUD();draw();}
+function loop(){update();if(state==='playing')requestAnimationFrame(loop);}
+function start(){reset();$('intro').style.display='none';$('end').style.display='none';state='playing';draw();loop();}
+$('start').onclick=start;$('restart').onclick=start;
+[['left','left'],['right','right'],['jump','jump']].forEach(([id,k])=>{let b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false));});
+$('hit').addEventListener('pointerdown',e=>{e.preventDefault();attack();});
+window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp',' '].includes(e.key))e.preventDefault();if(e.key==='ArrowLeft')keys.left=true;if(e.key==='ArrowRight')keys.right=true;if(['ArrowUp',' '].includes(e.key))keys.jump=true;if(e.key.toLowerCase()==='z')attack();});
+window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft')keys.left=false;if(e.key==='ArrowRight')keys.right=false;if(['ArrowUp',' '].includes(e.key))keys.jump=false;});
+reset();
+})();
+</script>
+</body></html>
